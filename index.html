@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>陽春空戰：防衛任務</title>
+<style>
+body {
+margin: 0; padding: 0;
+background-color: #333333;
+color: white;
+font-family: Arial, sans-serif;
+display: flex; justify-content: center; align-items: center;
+height: 100vh; overflow: hidden;
+}
+/* 刻意把畫布做小一點，看起來比較像初學者的作品 */
+canvas {
+background-color: #5C94FC; /* 陽春的天空藍 */
+border: 4px solid #111;
+}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let gameState = 0;
+let score = 0;
+let hp = 3; // 只有3滴血，沒有關卡制，單純打分數
+
+const keys = {ArrowUp:false, ArrowDown:false, ArrowLeft:false, ArrowRight:false, " ":false};
+
+// 陽春玩家設定 (灰色傳統戰機)
+const player = {
+x: canvas.width / 2, y: canvas.height - 60, width: 30, height: 40, speed: 5, cooldown: 0,
+update: function() {
+if (keys.ArrowUp && this.y - this.height/2 > 0) this.y -= this.speed;
+if (keys.ArrowDown && this.y + this.height/2 < canvas.height) this.y += this.speed;
+if (keys.ArrowLeft && this.x - this.width/2 > 0) this.x -= this.speed;
+if (keys.ArrowRight && this.x + this.width/2 < canvas.width) this.x += this.speed;
+if (this.cooldown > 0) this.cooldown--;
+},
+draw: function() {
+ctx.fillStyle = "#DDDDDD"; // 灰白色鐵皮
+ctx.beginPath();
+ctx.moveTo(this.x, this.y - this.height/2);
+ctx.lineTo(this.x + this.width/2, this.y + this.height/4);
+ctx.lineTo(this.x - this.width/2, this.y + this.height/4);
+ctx.closePath();
+ctx.fill();
+// 畫個陽春的紅色機翼裝飾
+ctx.fillStyle = "#AA0000";
+ctx.fillRect(this.x - 5, this.y, 10, 5);
+},
+shoot: function() {
+if (this.cooldown <= 0) {
+// 最普通的單發黃色子彈
+bullets.push({x: this.x, y: this.y - this.height/2, width: 4, height: 10, speed: 8 });
+this.cooldown = 15;
+}
+}
+};
+
+// 陽春 Boss (只會左右移動的大型綠色方塊)
+const boss = {
+active: false, x: canvas.width/2, y: 80, width: 100, height: 60,
+hp: 30, maxHp: 30, speedX: 2
+};
+
+window.addEventListener('keydown', (e) => {
+if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+if (e.key === " " && gameState === 1) player.shoot();
+if (e.key === "Enter") if (gameState === 0 || gameState === 2 || gameState === 4) startGame();
+});
+window.addEventListener('keyup', (e) => {
+if(keys.hasOwnProperty(e.key)) keys[e.key] = false;
+});
+
+let bullets = [], enemies = [];
+
+function spawnEnemy() {
+if (boss.active) return; // 出 Boss 就不生小怪
+
+if (Math.random() < 0.02) { // 陽春生成率
+let size = 30;
+let startX = Math.random() * (canvas.width - size * 2) + size;
+let enemySpeed = Math.random() * 2 + 1; // 直直往下掉
+enemies.push({ x: startX, y: -size, width: size, height: size, speed: enemySpeed });
+}
+}
+
+function drawEnemy(e) {
+ctx.fillStyle = "#336600"; // 笨重的軍綠色
+ctx.fillRect(e.x - e.width/2, e.y - e.height/2, e.width, e.height);
+// 假裝是飛機的形狀
+ctx.fillStyle = "#555555";
+ctx.fillRect(e.x - e.width/4, e.y - e.height/2, e.width/2, e.height/2);
+}
+
+function isColliding(r1, r2) {
+return r1.x - r1.width/2 < r2.x + r2.width/2 && r1.x + r1.width/2 > r2.x - r2.width/2 &&
+r1.y - r1.height/2 < r2.y + r2.height/2 && r1.y + r1.height/2 > r2.y - r2.height/2;
+}
+
+function startGame() {
+gameState = 1; score = 0; hp = 3;
+player.x = canvas.width/2; player.y = canvas.height-60;
+bullets = []; enemies = []; boss.active = false;
+}
+
+function gameLoop() {
+// 沒有透明殘影，最死板的背景刷新
+ctx.fillStyle = "#5C94FC";
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+if (gameState === 0) {
+ctx.fillStyle="white"; ctx.textAlign="center"; ctx.font="30px Arial"; ctx.fillText("陽春空戰", canvas.width/2, canvas.height/2-20);
+ctx.font="16px Arial"; ctx.fillText("按 [Enter] 開始", canvas.width/2, canvas.height/2+20);
+ctx.fillText("方向鍵移動 | 空白鍵射擊", canvas.width/2, canvas.height/2 + 60);
+}
+else if (gameState === 1) {
+player.update(); player.draw(); spawnEnemy();
+
+// 處理子彈
+for (let i = bullets.length - 1; i >= 0; i--) {
+let b = bullets[i];
+b.y -= b.speed;
+ctx.fillStyle = "#FFFF00"; // 死板的黃色子彈
+ctx.fillRect(b.x-b.width/2, b.y-b.height/2, b.width, b.height);
+if (b.y < -10) bullets.splice(i, 1);
+}
+
+// 處理小怪
+for (let i = enemies.length - 1; i >= 0; i--) {
+let e = enemies[i];
+e.y += e.speed; // 只會直直往下
+drawEnemy(e);
+
+// 玩家撞機
+if (isColliding(player, e)) {
+hp--; enemies.splice(i, 1);
+if (hp <= 0) gameState = 2;
+continue;
+}
+
+// 子彈打怪
+let enemyDestroyed = false;
+for (let j = bullets.length - 1; j >= 0; j--) {
+if (isColliding(bullets[j], e)) {
+enemies.splice(i, 1); bullets.splice(j, 1);
+score += 10;
+enemyDestroyed = true;
+
+// 陽春 Boss 觸發條件 (150分)
+if (score === 150 && !boss.active) {
+boss.active = true; boss.hp = boss.maxHp; boss.x = canvas.width/2;
+}
+break;
+}
+}
+if (enemyDestroyed) continue;
+
+// 漏怪不扣血，讓遊戲看起來更簡單
+if (e.y > canvas.height + 50) enemies.splice(i, 1);
+}
+
+// 陽春 Boss 邏輯
+if (boss.active) {
+boss.x += boss.speedX;
+if (boss.x - boss.width/2 < 0 || boss.x + boss.width/2 > canvas.width) boss.speedX *= -1;
+
+ctx.fillStyle = "#336600"; // 大型綠色敵機
+ctx.fillRect(boss.x - boss.width/2, boss.y - boss.height/2, boss.width, boss.height);
+
+// 陽春血條
+ctx.fillStyle = "red"; ctx.fillRect(boss.x - boss.width/2, boss.y - boss.height/2 - 10, boss.width, 5);
+ctx.fillStyle = "green"; ctx.fillRect(boss.x - boss.width/2, boss.y - boss.height/2 - 10, boss.width * (boss.hp / boss.maxHp), 5);
+
+for (let j = bullets.length - 1; j >= 0; j--) {
+if (isColliding(bullets[j], boss)) {
+bullets.splice(j, 1); boss.hp -= 1; score += 5;
+if (boss.hp <= 0) { boss.active = false; score += 200; gameState = 4; }
+}
+}
+if (isColliding(player, boss)) { hp = 0; gameState = 2; }
+}
+
+// 陽春 UI
+ctx.fillStyle="white"; ctx.textAlign="left"; ctx.font="18px Arial";
+ctx.fillText("分數: "+score, 10, 25);
+ctx.fillStyle="red"; ctx.fillText("血量: "+hp, 10, 50);
+}
+else if (gameState === 2) {
+ctx.fillStyle="red"; ctx.textAlign="center"; ctx.font="30px Arial"; ctx.fillText("遊戲結束", canvas.width/2, canvas.height/2-20);
+ctx.fillStyle="white"; ctx.font="18px Arial"; ctx.fillText("分數: "+score, canvas.width/2, canvas.height/2+20);
+ctx.fillText("按 [Enter] 重來", canvas.width/2, canvas.height/2+60);
+}
+else if (gameState === 4) {
+ctx.fillStyle="yellow"; ctx.textAlign="center"; ctx.font="30px Arial"; ctx.fillText("過關！", canvas.width/2, canvas.height/2-20);
+ctx.fillStyle="white"; ctx.font="18px Arial"; ctx.fillText("敵軍撤退了", canvas.width/2, canvas.height/2+20);
+ctx.fillText("分數: "+score, canvas.width/2, canvas.height/2 + 60);
+}
+requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
